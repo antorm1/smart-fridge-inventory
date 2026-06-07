@@ -1,0 +1,147 @@
+generator client { provider = "prisma-client-js" }
+
+datasource db { provider = "sqlite"; url = "file:./data/app.sqlite" }
+
+model User {
+  id             String   @id @default(uuid())
+  email          String   @unique
+  password       String
+  householdSize  Int?     @default(1)
+  createdAt      DateTime @default(now())
+
+  pantries       Pantry[]
+  scans          Scan[]
+  recipes        Recipe[]
+  alerts         Alert[]
+}
+
+model Pantry {
+  id          String   @id @default(uuid())
+  userId      String
+  name        String   @default("Main Fridge")
+  location    String?
+  temperature String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items    PantryItem[]
+
+  @@index([userId])
+}
+
+model PantryItem {
+  id             String   @id @default(uuid())
+  pantryId       String
+  name           String
+  category       String   @default("other")
+  quantity       Float    @default(1)
+  unit           String?
+  expiryDate     DateTime?
+  addedDate      DateTime @default(now())
+  lastScannedAt  DateTime?
+  confidence     Float?
+  source         String   @default("manual")
+  metadata       String?
+  status         String   @default("active")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  pantry      Pantry    @relation(fields: [pantryId], references: [id], onDelete: Cascade)
+  scanItems   ScanItem[]
+  recipeItems RecipeItem[]
+  alerts      Alert[]
+
+  @@index([pantryId])
+  @@index([expiryDate])
+}
+
+model Scan {
+  id          String    @id @default(uuid())
+  userId      String
+  pantryId    String?
+  itemsFound  Int       @default(0)
+  itemsAdded  Int       @default(0)
+  itemsUpdated Int      @default(0)
+  capturedAt  DateTime  @default(now())
+
+  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items  ScanItem[]
+
+  @@index([userId, capturedAt])
+}
+
+model ScanItem {
+  id          String   @id @default(uuid())
+  scanId      String
+  pantryItemId String?
+  name        String
+  category    String?
+  quantity    Float?
+  unit        String?
+  confidence  Float?
+  rawBounding String?
+  status      String   @default("new")
+
+  scan       Scan         @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  pantryItem PantryItem?  @relation(fields: [pantryItemId], references: [id])
+
+  @@index([scanId])
+}
+
+model Recipe {
+  id          String   @id @default(uuid())
+  userId      String
+  title       String
+  description String?
+  prepMinutes Int?
+  cookMinutes Int?
+  servings    Int?
+  difficulty  String   @default("easy")
+  isFavorite  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items        RecipeItem[]
+  instructions RecipeInstruction[]
+}
+
+model RecipeItem {
+  id           String  @id @default(uuid())
+  recipeId     String
+  pantryItemId String?
+  name         String
+  quantity     Float?
+  unit         String?
+  isOptional   Boolean @default(false)
+
+  recipe     Recipe      @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  pantryItem PantryItem? @relation(fields: [pantryItemId], references: [id])
+
+  @@index([recipeId])
+}
+
+model RecipeInstruction {
+  id         String  @id @default(uuid())
+  recipeId   String
+  stepNumber Int
+  text       String
+
+  recipe Recipe @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+}
+
+model Alert {
+  id          String   @id @default(uuid())
+  userId      String
+  pantryItemId String
+  type        String   @default("expiring")
+  severity    String   @default("warning")
+  message     String
+  isRead      Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pantryItem PantryItem @relation(fields: [pantryItemId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+}
